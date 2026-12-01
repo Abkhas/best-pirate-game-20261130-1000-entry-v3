@@ -1,0 +1,47 @@
+{
+  "entry": "EMBERCHART",
+  "generated": "2026-12-01T08:55:43.131Z",
+  "summary": "8/8 PASS",
+  "checks": [
+    {
+      "name": "entrypoint_deterministic",
+      "pass": true,
+      "detail": "two runs, exit 0, dossier 774 KiB each, identical"
+    },
+    {
+      "name": "dossier_matches_library",
+      "pass": true,
+      "detail": "byte-for-byte equal to a fresh buildDossier of out/game and out/screenshots"
+    },
+    {
+      "name": "screenshots_files",
+      "pass": true,
+      "detail": "4 images, all JPEG under 256 KiB (1-cover.jpg 137k, 2-tack.jpg 129k, 3-ledger.jpg 101k, 4-run.jpg 89k)"
+    },
+    {
+      "name": "screenshots_dimensions",
+      "pass": true,
+      "detail": "1-cover.jpg 1280×800; 2-tack.jpg 1280×800; 3-ledger.jpg 1280×800; 4-run.jpg 1280×800"
+    },
+    {
+      "name": "game_file_caps",
+      "pass": true,
+      "detail": "12 files + 1 directories, 177 KiB, index.html 1994 bytes"
+    },
+    {
+      "name": "references_local",
+      "pass": true,
+      "detail": "3 page references + 10 modules, all inside game/, no network URL"
+    },
+    {
+      "name": "js_parses",
+      "pass": true,
+      "detail": "10 modules parse as ES modules"
+    },
+    {
+      "name": "entry_essentials",
+      "pass": true,
+      "detail": "MIT LICENSE, vendor library byte-identical to kit, main.ts + index.html + cover present"
+    }
+  ]
+}
