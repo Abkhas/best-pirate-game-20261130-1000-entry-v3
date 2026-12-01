@@ -90,6 +90,7 @@ export function renderScene(ctx, state, cam) {
     );
   }
   drawSky(ctx, cam, state);
+  drawStorm(ctx, cam, state);
   drawSea(ctx, cam, state);
   drawCrests(ctx, cam, state);
   drawAimSector(ctx, cam, state);
@@ -213,6 +214,53 @@ function drawSky(ctx, cam, state) {
   ctx.fillRect(0, Math.max(0, skyBottom - 70), w, 76);
 }
 
+// The RUN shot alone sails under a storm sheet: heavy cloud and a single bolt.
+function drawStorm(ctx, cam, state) {
+  if (state.shotMode !== 'run') return;
+  const { w, h, horizonY } = cam;
+  const bottom = clamp(horizonY, 0, h);
+  const sheet = ctx.createLinearGradient(0, 0, 0, bottom);
+  sheet.addColorStop(0, 'rgba(10,12,20,0.92)');
+  sheet.addColorStop(0.55, 'rgba(26,22,36,0.72)');
+  sheet.addColorStop(1, 'rgba(58,36,48,0.3)');
+  ctx.fillStyle = sheet;
+  ctx.fillRect(0, 0, w, bottom);
+  for (let i = 0; i < 7; i++) {
+    const cx = w * (0.08 + i * 0.145) + Math.sin(state.time * 0.25 + i) * 18;
+    const cy = bottom * (0.16 + hashNoise(i, 61) * 0.42);
+    const rw = w * (0.11 + hashNoise(i, 62) * 0.09);
+    const rh = bottom * (0.09 + hashNoise(i, 63) * 0.07);
+    const cg = ctx.createLinearGradient(0, cy - rh, 0, cy + rh);
+    cg.addColorStop(0, 'rgba(8,10,16,0.92)');
+    cg.addColorStop(1, 'rgba(52,32,44,0.24)');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rw, rh, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const x0 = w * 0.52;
+  const y0 = bottom * 0.08;
+  ctx.save();
+  ctx.globalAlpha = 0.78 + Math.sin(state.time * 3) * 0.2;
+  ctx.shadowColor = 'rgba(190,220,255,0.95)';
+  ctx.shadowBlur = 24;
+  ctx.strokeStyle = 'rgba(226,238,255,0.95)';
+  ctx.lineWidth = 3.4;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x0 - 14, y0 + bottom * 0.16);
+  ctx.lineTo(x0 + 6, y0 + bottom * 0.19);
+  ctx.lineTo(x0 - 22, y0 + bottom * 0.42);
+  ctx.lineTo(x0 - 2, y0 + bottom * 0.44);
+  ctx.lineTo(x0 - 30, y0 + bottom * 0.72);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawSea(ctx, cam, state) {
   const { w, h, horizonY } = cam;
   const top = Math.max(0, horizonY);
@@ -275,19 +323,46 @@ function drawCrests(ctx, cam, state) {
       ctx.stroke();
     }
   }
-  // broad swell lines rolling through the foreground
-  for (let k = 0; k < 7; k++) {
-    const y0 = cam.h * (0.62 + k * 0.056) + Math.sin(state.time * 0.7 + k) * 3;
-    ctx.strokeStyle = k % 2 ? 'rgba(154,208,200,0.10)' : 'rgba(255,190,140,0.06)';
-    ctx.lineWidth = 1.4 + (k % 3);
-    ctx.beginPath();
-    for (let x = -20; x <= cam.w + 20; x += 26) {
-      const yy = y0 + Math.sin(x * 0.0075 + state.time * 1.05 + k * 1.7) * (3 + k * 1.4)
-        + Math.sin(x * 0.019 + state.time * 0.6 + k) * 1.2;
-      if (x === -20) ctx.moveTo(x, yy);
-      else ctx.lineTo(x, yy);
+  // three long swell layers rolling through the foreground. These are the sea's
+  // silhouette at a glance: broad, lit crests with real height, not surface ripples.
+  const sun = cam.sun;
+  const swells = [
+    { base: 0.58, step: 0.082, count: 6, amp: 6.2, wl: 0.0062, speed: 0.72, tint: '154,208,200', alpha: 0.44, width: 4.4 },
+    { base: 0.64, step: 0.082, count: 6, amp: 4.6, wl: 0.0094, speed: 1.05, tint: '255,190,140', alpha: 0.34, width: 3.2 },
+    { base: 0.7, step: 0.082, count: 6, amp: 3.2, wl: 0.0151, speed: 1.42, tint: '207,233,228', alpha: 0.38, width: 2.6 },
+  ];
+  for (const s of swells) {
+    for (let k = 0; k < s.count; k++) {
+      const y0 = cam.h * (s.base + k * s.step) + Math.sin(state.time * s.speed + k * 1.3) * 6;
+      const phase = 0.68 + 0.32 * Math.sin(state.time * s.speed * 1.3 + k * 1.9);
+      const crestY = (x) => y0
+        + Math.sin(x * s.wl + state.time * s.speed * 1.5 + k * 1.7) * s.amp
+        + Math.sin(x * s.wl * 2.7 + state.time * s.speed + k) * s.amp * 0.4;
+      ctx.strokeStyle = `rgba(${s.tint},${(s.alpha * phase).toFixed(3)})`;
+      ctx.lineWidth = s.width;
+      ctx.beginPath();
+      for (let x = -20; x <= cam.w + 20; x += 22) {
+        const yy = crestY(x);
+        if (x === -20) ctx.moveTo(x, yy);
+        else ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+      // sun glare: a bright glint riding the crest under the sun's road
+      if (sun.visible) {
+        const gx = sun.x + Math.sin(state.time * 0.7 + k * 1.3) * 30;
+        const gy = crestY(gx);
+        const gg = ctx.createLinearGradient(gx - 90, gy, gx + 90, gy);
+        gg.addColorStop(0, 'rgba(255,224,159,0)');
+        gg.addColorStop(0.5, `rgba(255,236,190,${(0.55 * phase).toFixed(3)})`);
+        gg.addColorStop(1, 'rgba(255,224,159,0)');
+        ctx.strokeStyle = gg;
+        ctx.lineWidth = s.width + 1.4;
+        ctx.beginPath();
+        ctx.moveTo(gx - 90, gy + 3);
+        ctx.quadraticCurveTo(gx, gy - 6, gx + 90, gy + 3);
+        ctx.stroke();
+      }
     }
-    ctx.stroke();
   }
 }
 
@@ -591,13 +666,20 @@ function drawShip(ctx, cam, state, ship, isPlayer) {
   const right = { x: Math.cos(heading), z: -Math.sin(heading) };
   const L = isPlayer ? 10 : ship.id === 'vigilant' ? 8.4 : ship.id === 'merchant' ? 9.4 : 7.6;
   const B = isPlayer ? 4.4 : 3.2;
-  const heel = isPlayer ? state.player.heel * 0.5 : 0;
+  // full heel: roll hull, deck and masts together about the ship's long axis
+  const heel = isPlayer ? state.player.heel : Math.sin(heading - (state.wind?.to ?? 0)) * 0.32;
+  const roll = heel * 0.34;
+  const cr = Math.cos(roll);
+  const sr = Math.sin(roll);
   const bob = Math.sin(state.time * 1.3 + (ship.x ?? 0)) * 0.18;
-  const basis = (u, v, y) => ({
-    x: ship.x + fwd.x * u * L * 0.5 + right.x * v * B * 0.5,
-    y: 0.35 + y + bob,
-    z: ship.z + fwd.z * u * L * 0.5 + right.z * v * B * 0.5,
-  });
+  const basis = (u, v, y) => {
+    const lat = v * B * 0.5;
+    return {
+      x: ship.x + fwd.x * u * L * 0.5 + right.x * (lat * cr - y * sr),
+      y: 0.35 + y + bob + lat * sr + y * (cr - 1) * 0.5,
+      z: ship.z + fwd.z * u * L * 0.5 + right.z * (lat * cr - y * sr),
+    };
+  };
   const hullProfile = [
     [0.55, 0], [0.42, 0.4], [0.15, 0.5], [-0.3, 0.46], [-0.5, 0.32],
     [-0.55, 0], [-0.5, -0.32], [-0.3, -0.46], [0.15, -0.5], [0.42, -0.4],
@@ -1021,20 +1103,52 @@ function drawShip(ctx, cam, state, ship, isPlayer) {
 function drawWake(ctx, cam, state, ship, fwd, right, L) {
   const speed = clamp(ship.speed / 9, 0.1, 1);
   ctx.save();
+  ctx.lineCap = 'round';
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 8; i++) {
-      const t = i / 8;
+    for (let i = 0; i < 10; i++) {
+      const t = i / 10;
       const back = -0.55 - t * 2.4;
-      const spread = 0.5 + t * (1.2 + speed);
+      const spread = 0.5 + t * (2.4 + speed * 1.6);
       const pt = cam.project(ship.x + fwd.x * back * L * 0.5 + right.x * spread, 0.05, ship.z + fwd.z * back * L * 0.5 + right.z * spread);
       if (!pt.visible) continue;
-      ctx.globalAlpha = (1 - t) * 0.35 * speed;
-      ctx.strokeStyle = '#cfe9e4';
-      ctx.lineWidth = Math.max(1, (1 - t) * 2.4);
+      ctx.globalAlpha = (1 - t) * 0.9 * speed;
+      ctx.fillStyle = '#e8f4ef';
+      ctx.strokeStyle = '#e8f4ef';
+      ctx.lineWidth = Math.max(1.6, (1 - t) * 4.8);
       ctx.beginPath();
-      ctx.moveTo(pt.x - (side === -1 ? 10 : 0) * (1 - t), pt.y);
-      ctx.lineTo(pt.x + (side === 1 ? 10 : 0) * (1 - t), pt.y + 1);
+      ctx.moveTo(pt.x - (side === -1 ? 16 : 0) * (1 - t), pt.y);
+      ctx.lineTo(pt.x + (side === 1 ? 16 : 0) * (1 - t), pt.y + 1);
       ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(pt.x, pt.y, (1 - t) * 4 + 1.2, (1 - t) * 1.8 + 0.7, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // bow spray burst while the hull is driving through the swell
+  if (ship.speed > 1.5) {
+    const bow = cam.project(ship.x + fwd.x * L * 0.55, 0.35, ship.z + fwd.z * L * 0.55);
+    if (bow.visible) {
+      const reach = clamp(bow.s * 8, 0.6, 2.4);
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const r = (6 + hashNoise(i, 41) * 12) * reach;
+        ctx.globalAlpha = (0.35 + hashNoise(i, 42) * 0.5) * speed;
+        ctx.fillStyle = '#f2faf4';
+        ctx.beginPath();
+        ctx.ellipse(bow.x + Math.cos(a) * r, bow.y + Math.sin(a) * r * 0.45 - 2,
+          1.6 + hashNoise(i, 43) * 2.2, 0.9 + hashNoise(i, 44), 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 0.55 * speed;
+      ctx.strokeStyle = '#f2faf4';
+      ctx.lineWidth = 2.2;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(bow.x, bow.y);
+        ctx.quadraticCurveTo(bow.x + side * 8 * reach, bow.y - 6 * reach,
+          bow.x + side * 18 * reach, bow.y - 2 * reach);
+        ctx.stroke();
+      }
     }
   }
   ctx.restore();
@@ -1250,6 +1364,25 @@ function drawEffects(ctx, cam, state) {
       ctx.lineWidth = 1.6;
       ctx.stroke();
       if (pts[head]) {
+        // motion streak: a comet tail behind the falling shot, weighted toward the ball
+        const tailIdx = Math.max(0, head - 5);
+        const tg = ctx.createLinearGradient(pts[tailIdx].x, pts[tailIdx].y, pts[head].x, pts[head].y);
+        tg.addColorStop(0, 'rgba(255,220,160,0)');
+        tg.addColorStop(1, 'rgba(255,240,190,0.95)');
+        ctx.strokeStyle = tg;
+        ctx.lineWidth = 4.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pts[tailIdx].x, pts[tailIdx].y);
+        for (let i = tailIdx + 1; i <= head; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+        const hg = ctx.createRadialGradient(pts[head].x, pts[head].y, 0, pts[head].x, pts[head].y, 9);
+        hg.addColorStop(0, 'rgba(255,246,210,0.95)');
+        hg.addColorStop(1, 'rgba(255,190,110,0)');
+        ctx.fillStyle = hg;
+        ctx.beginPath();
+        ctx.arc(pts[head].x, pts[head].y, 9, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = '#fff0c0';
         ctx.beginPath();
         ctx.arc(pts[head].x, pts[head].y, 2.4, 0, Math.PI * 2);
@@ -1269,19 +1402,39 @@ function drawEffects(ctx, cam, state) {
     } else if (e.kind === 'splash') {
       const pt = cam.project(e.x, 0.1, e.z);
       if (!pt.visible) continue;
-      const r = Math.min(26, Math.max(3, 1.8 * pt.s)) * (0.6 + t * 1.6) * (0.7 + e.size * 0.3);
-      ctx.strokeStyle = `rgba(220,240,240,${(1 - t) * 0.6})`;
-      ctx.lineWidth = 1.2;
+      const fade = 1 - t;
+      const r = Math.min(34, Math.max(5, 3.2 * pt.s)) * (0.6 + t * 1.9) * (0.7 + e.size * 0.3);
+      // expanding ring of foam where the ball struck
+      ctx.strokeStyle = `rgba(226,244,240,${fade * 0.85})`;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.ellipse(pt.x, pt.y, r, r * 0.3, 0, 0, Math.PI * 2);
+      ctx.ellipse(pt.x, pt.y, r, r * 0.34, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = `rgba(240,250,245,${(1 - t) * 0.8})`;
-      for (let k = -2; k <= 2; k++) {
-        const hgt = (6 + Math.sin(k * 2.1) * 3) * (1 - t);
+      // the plume itself: a tall, tapered column of spray with a bright core
+      const plumeH = r * (1.9 + 1.4 * Math.sin(Math.PI * Math.min(1, t * 1.5))) * fade;
+      const pg = ctx.createLinearGradient(pt.x, pt.y, pt.x, pt.y - plumeH);
+      pg.addColorStop(0, `rgba(240,252,246,${fade * 0.95})`);
+      pg.addColorStop(0.6, `rgba(207,233,228,${fade * 0.7})`);
+      pg.addColorStop(1, 'rgba(207,233,228,0)');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.moveTo(pt.x - r * 0.32, pt.y);
+      ctx.quadraticCurveTo(pt.x - r * 0.2, pt.y - plumeH * 0.7, pt.x, pt.y - plumeH);
+      ctx.quadraticCurveTo(pt.x + r * 0.2, pt.y - plumeH * 0.7, pt.x + r * 0.32, pt.y);
+      ctx.closePath();
+      ctx.fill();
+      for (let k = -3; k <= 3; k++) {
+        const hgt = (10 + Math.sin(k * 2.1 + 1) * 5) * fade;
+        ctx.strokeStyle = `rgba(242,252,248,${fade * 0.9})`;
+        ctx.lineWidth = 1.7;
         ctx.beginPath();
-        ctx.moveTo(pt.x + k * r * 0.24, pt.y);
-        ctx.lineTo(pt.x + k * r * 0.3, pt.y - hgt);
+        ctx.moveTo(pt.x + k * r * 0.2, pt.y);
+        ctx.lineTo(pt.x + k * r * 0.42, pt.y - hgt);
         ctx.stroke();
+        ctx.fillStyle = `rgba(248,255,250,${fade * 0.9})`;
+        ctx.beginPath();
+        ctx.arc(pt.x + k * r * 0.42, pt.y - hgt, 1.5, 0, Math.PI * 2);
+        ctx.fill();
       }
     } else if (e.kind === 'burst') {
       const pt = cam.project(e.x, 2, e.z);
